@@ -1,0 +1,805 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Wobbly Life Companion</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#2a86d1">
+<!--
+  Wobbly Life Companion: the second-screen page.
+  It ships no game art. The map image, sprites, font and texts are all requested from the running
+  game through the WobblyBridge plugin; the few shapes around them are drawn here with CSS.
+-->
+<style>
+  :root {
+    --orange: #f2a11c; --orange-hi: #ffc247; --orange-lo: #c9760a;
+    --brown: #5b3411; --cream: #fff4d8; --sea: #2a86d1;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; overflow: hidden; background: var(--sea);
+    font-family: ui-rounded, "Baloo 2", "Nunito", "Varela Round", system-ui, sans-serif;
+    font-weight: 800; font-synthesis: none; color: var(--cream); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
+  /* once the game's own font has arrived from the bridge, everything switches to it */
+  html.gamefont body, html.gamefont button { font-family: Lavi, ui-rounded, system-ui, sans-serif; font-weight: 400; }
+  html.gamefont #todo { font-weight: 400; font-size: 108%; }
+  html.gamefont .sec, html.gamefont #todoDetail h2 { font-weight: 400; font-size: 23px; }
+  html.gamefont .mis { font-size: 16.5px; } html.gamefont #todoDetail { font-size: 16px; }
+  #route { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  #route polyline { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+  #view { position: absolute; inset: 0; overflow: hidden; cursor: grab; }
+  #world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+  #map, #detail { position: absolute; left: 0; top: 0; }
+  #detail { opacity: 0; transition: opacity .15s; }
+  #pins { position: absolute; inset: 0; pointer-events: none; }
+  .pin { position: absolute; left: 0; top: 0; width: 34px; height: 34px; margin: -17px 0 0 -17px;
+    object-fit: contain; will-change: transform; filter: drop-shadow(0 2px 0 rgba(0,0,0,.35)); }
+  .pin.sel { filter: drop-shadow(0 0 6px #fff) drop-shadow(0 2px 0 rgba(0,0,0,.35)); z-index: 2; }
+  .other { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 2; }
+  .other img { position: absolute; left: -16px; top: -16px; width: 32px; height: 32px; object-fit: contain;
+    filter: hue-rotate(150deg) drop-shadow(0 2px 0 rgba(0,0,0,.4)); }
+  .other span { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); white-space: nowrap; font-size: 12px;
+    color: var(--cream); text-shadow: -1px 0 var(--brown), 1px 0 var(--brown), 0 -1px var(--brown), 0 1px var(--brown); }
+  #me { position: absolute; left: 0; top: 0; width: 44px; height: 44px; margin: -22px 0 0 -22px; z-index: 3; }
+  #me img { position: absolute; inset: 4px; width: 36px; height: 36px; object-fit: contain;
+    filter: drop-shadow(0 2px 0 rgba(0,0,0,.4)); }
+  #cone { position: absolute; inset: 0; transform-origin: 50% 50%; }
+  #cone::before { content: ""; position: absolute; left: 50%; top: -12px; margin-left: -9px;
+    border: 9px solid transparent; border-bottom: 14px solid var(--cream);
+    filter: drop-shadow(0 0 2px var(--brown)); }
+
+  .pill { background: linear-gradient(var(--orange-hi), var(--orange)); border: 3px solid var(--brown);
+    border-radius: 999px; box-shadow: 0 4px 0 rgba(91,52,17,.55); color: var(--cream);
+    text-shadow: 0 2px 0 var(--brown); }
+  #tl { position: absolute; left: 10px; top: 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start;
+    pointer-events: none; }
+  #money { width: 132px; height: 45px; position: relative; background: center / 100% 100% no-repeat; flex: none; }
+  #money[hidden] { display: none; }
+  #money span { position: absolute; left: 0; width: 62%; top: 40%; height: 46%; display: grid; place-items: center;
+    color: #f4ec2b; font-size: 17px; letter-spacing: 1px;
+    text-shadow: -1px 0 #4a4a16, 1px 0 #4a4a16, 0 -1px #4a4a16, 0 1px #4a4a16; }
+  /* the game's clock piece: weather icon in the circle, time in the rectangle. Its third box holds
+     the "Map" key hint in the game, which has no use here, so it is cropped off. */
+  /* The sprite is cut just after the time box's own orange right rim (x = 212 of 291), and the
+     only thing added is the dark outline that rim would have, measured from the sprite:
+     it runs from y = 24 to y = 94 of 102 and uses the sprite's outline colour. */
+  #clock { width: 119px; height: 56px; flex: none; position: relative; }
+  #clockIn { clip-path: inset(0 43.5px 0 0); }
+  #clock::after { content: ""; position: absolute; left: 116px; width: 2.5px; top: 23.5%; bottom: 8.5%;
+    background: #6d2f01; border-radius: 0 3px 3px 0; }
+  #clock[hidden] { display: none; }
+  #clockIn { width: 160px; height: 56px; position: relative; background: left center / 100% 100% no-repeat; }
+  #clock img { position: absolute; left: 5.4%; bottom: 19%; width: 20.3%; height: 63%; object-fit: contain; }
+  #clock span { position: absolute; left: 29.7%; width: 40.5%; bottom: 20%; height: 42%; display: grid; place-items: center;
+    font-size: 14px; color: #fff; white-space: nowrap; }
+  #status { position: absolute; right: 10px; top: 10px; padding: 4px 10px; pointer-events: none; font-size: 13px;
+    display: flex; gap: 6px; align-items: center; }
+  #playersBtn { position: absolute; right: 10px; top: 44px; padding: 3px 10px 3px 6px; font: inherit; font-size: 14px;
+    display: flex; align-items: center; gap: 5px; cursor: pointer; }
+  #playersBtn[hidden] { display: none; }
+  #playersBtn img { width: 22px; height: 22px; object-fit: contain; }
+  #players { position: absolute; right: 10px; top: 82px; min-width: 170px; max-width: 70%; display: none; padding: 6px;
+    background: linear-gradient(var(--orange-hi), var(--orange)); border: 3px solid var(--brown); border-radius: 14px;
+    box-shadow: 0 4px 0 rgba(91,52,17,.55); z-index: 4; }
+  #players.show { display: block; }
+  .prow { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 9px; cursor: pointer; font-size: 15px;
+    text-shadow: 0 1px 0 var(--brown); }
+  .prow.me { background: rgba(91,52,17,.28); }
+  .prow img { width: 26px; height: 26px; object-fit: contain; flex: none; }
+  .prow span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .prow small { font-size: 11px; color: var(--brown); text-shadow: none; white-space: nowrap; }
+  #dot { width: 10px; height: 10px; border-radius: 50%; background: #c33; border: 2px solid var(--brown); }
+  #dot.on { background: #6fdc4b; }
+  #chips { position: absolute; left: 10px; bottom: 10px; display: flex; gap: 8px; }
+  .chip { width: 48px; height: 48px; padding: 0; display: grid; place-items: center; cursor: pointer;
+    font: inherit; }
+  .chip img { width: 32px; height: 32px; object-fit: contain; }
+  .chip.off { background: #8d7a63; filter: saturate(.3); opacity: .75; box-shadow: none; transform: translateY(4px); }
+
+  #br { position: absolute; right: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 8px; align-items: center; }
+  #follow { width: 56px; height: 56px; padding: 0; display: grid; place-items: center; cursor: pointer; }
+  #follow img { width: 36px; height: 36px; object-fit: contain; }
+  #clearWp { width: 48px; height: 48px; padding: 0; display: grid; place-items: center; cursor: pointer; position: relative; }
+  #clearWp[hidden] { display: none; }
+  #clearWp img { width: 30px; height: 30px; object-fit: contain; }
+  #clearWp b { position: absolute; right: -4px; top: -4px; width: 20px; height: 20px; border-radius: 50%; background: #d9443f;
+    border: 2px solid var(--brown); color: #fff; font-size: 11px; line-height: 16px; text-shadow: none; }
+  #follow.off { background: #8d7a63; }
+
+  #card { position: absolute; left: 10px; right: 76px; bottom: 68px; padding: 12px 14px;
+    background: linear-gradient(var(--orange-hi), var(--orange)); border: 3px solid var(--brown);
+    border-radius: 18px; box-shadow: 0 4px 0 rgba(91,52,17,.55); display: none; gap: 12px; align-items: center; }
+  #card.show { display: flex; }
+  #card img { width: 52px; height: 52px; object-fit: contain; flex: none; }
+  #card .t { font-size: 19px; line-height: 1.15; text-shadow: 0 2px 0 var(--brown); }
+  #card .d { font-size: 14px; font-weight: 700; color: var(--brown); margin-top: 2px; }
+  #card .m { font-size: 13px; color: var(--brown); margin-top: 4px; }
+  #card .txt { flex: 1; min-width: 0; }
+  #go { flex: none; padding: 10px 14px; font: inherit; font-size: 15px; cursor: pointer;
+    background: linear-gradient(#fff4d8, #f1dba8); color: var(--brown); text-shadow: none;
+    border: 3px solid var(--brown); border-radius: 14px; box-shadow: 0 3px 0 rgba(91,52,17,.55); }
+  /* To Do list: every texture here is a sprite requested from the running game (see ui()). */
+  .tab { box-sizing: border-box; border-style: solid; border-color: transparent; color: var(--cream); font: inherit; font-weight: 800;
+    text-shadow: 0 2px 0 var(--brown); background: none; }
+  #todoBtn { width: 178px; height: 34px; padding: 0 0 2px; border-width: 0 9px 0 66px; text-align: center; font-size: 16px; cursor: pointer; pointer-events: auto;
+    white-space: nowrap; }
+  #todo { position: absolute; left: 8px; right: 8px; top: 8px; bottom: 8px; display: none; flex-direction: column;
+    color: #3d3a36; font-weight: 700; z-index: 5; }
+  #todo.show { display: flex; }
+  #todo { max-width: 520px; }
+  @media (min-width: 760px) {
+    #todo { max-width: 940px; display: none; grid-template: 46px 1fr / minmax(0, 1fr) minmax(0, 1fr); column-gap: 6px; }
+    #todo.show { display: grid; }
+    #todoHead { grid-area: 1 / 1; } #todoList { grid-area: 2 / 1; }
+    #todoDetail { grid-area: 1 / 2 / 3 / 3; margin-top: 8px; }
+    #todo:not(.split) { max-width: 470px; grid-template-columns: 1fr; }
+  }
+  #todoHead { flex: none; height: 46px; margin: 0 -2px; padding: 0 70px 3px 0; border-width: 0 13px 0 90px; display: flex; align-items: center;
+    justify-content: center; font-size: 21px; position: relative; z-index: 1; }
+  #todoClose { position: absolute; right: 12px; top: 8px; width: 28px; height: 28px; border-radius: 4px;
+    border: 2px solid var(--brown); background: var(--cream); color: var(--brown); font: inherit; font-size: 14px;
+    cursor: pointer; padding: 0; text-shadow: none; }
+  .paper { border-style: solid; }
+  #todoList { flex: 1 1 0; min-height: 0; margin-top: -8px; overflow-y: auto; touch-action: pan-y; padding: 0;
+    border-width: 16px 12px 24px 22px; }
+  #todoList::-webkit-scrollbar { width: 12px; }
+  #todoList::-webkit-scrollbar-track { background: #4a2a0c; border-radius: 3px; }
+  #todoList::-webkit-scrollbar-thumb { background: var(--orange); border: 2px solid #4a2a0c; border-radius: 4px; }
+  #todoDetail { flex: 1.25 1 0; min-height: 0; margin-top: 4px; display: none; overflow-y: auto; touch-action: pan-y;
+    border-width: 10px 8px 0 0; padding: 0 12px 10px 16px; font-size: 14px; line-height: 19px;
+    box-shadow: 0 0 0 2px #77726b; }
+  #viewMap { display: block; margin: 6px auto 0; min-width: 150px; height: 42px; padding: 0 18px 3px; font: inherit; font-size: 17px;
+    color: var(--brown); cursor: pointer; background: none; border: solid transparent; border-width: 14px 20px 15px 18px; box-sizing: border-box; line-height: 10px; }
+  #todo.split #todoDetail { display: block; }
+  #todoDetail h2 { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 2px 0 8px;
+    font-size: 19px; font-weight: 800; text-align: center; }
+  #todoDetail h2 img { width: 30px; height: 30px; object-fit: contain; flex: none; }
+  #todoDetail .wig { display: block; width: 92%; height: 7px; margin: 8px auto; }
+  .sec { display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 19px; font-weight: 800; height: 34px; }
+  .sec img { width: 26px; height: 26px; object-fit: contain; }
+  .mis { height: 28px; font-size: 14px; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0 6px; cursor: pointer; }
+  .mis .star { flex: none; width: 26px; height: 26px; object-fit: contain; cursor: pointer; }
+  .mis .star.off { opacity: .35; }
+  .mis .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 2px 10px; }
+  .mis.done .name { color: #a39c91; text-decoration: line-through; }
+  .mis.open .name { background: center / 100% 100% no-repeat; }
+  .task { display: flex; gap: 5px; padding: 3px 0; align-items: flex-start; }
+  .task.h { font-weight: 800; }
+  .task.ok > span:last-child { text-decoration: line-through; }
+  .task .tick { flex: none; width: 17px; height: 17px; object-fit: contain; margin-top: 1px; }
+  .task .tick.dot { padding: 5px; }
+  img.glyph { height: 1.3em; width: auto; vertical-align: -0.3em; margin-right: 2px; }
+  .empty { text-align: center; line-height: 32px; color: #9c958a; }
+  #toast { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); padding: 10px 18px;
+    font-size: 15px; display: none; text-align: center; max-width: 80%; border-radius: 16px; }
+  body.waiting #chips, body.waiting #br, body.waiting #todoBtn { visibility: hidden; }
+  #wait { position: absolute; inset: 0; display: grid; place-items: center; text-align: center;
+    font-size: 20px; padding: 32px; text-shadow: 0 2px 0 rgba(0,0,0,.4); }
+</style>
+</head>
+<body class="waiting">
+<div id="view">
+  <div id="world"><img id="map" alt="" draggable="false"><img id="detail" alt="" draggable="false"></div>
+  <svg id="route"></svg>
+  <div id="pins"></div>
+  <div id="me" hidden><div id="cone"></div><img alt="" draggable="false"></div>
+</div>
+<div id="wait">Waiting for Wobbly Life…</div>
+<div id="tl">
+  <button id="todoBtn" class="tab">To Do List:</button>
+  <div id="clock" hidden><div id="clockIn"><img alt=""><span></span></div></div>
+  <div id="money" hidden><span></span></div>
+</div>
+<div id="status" class="pill"><span id="dot"></span><span id="stxt">offline</span></div>
+<button id="playersBtn" class="pill" hidden><img alt=""><span></span></button>
+<div id="players"></div>
+<div id="chips"></div>
+<div id="br">
+  <button id="clearWp" class="pill" aria-label="Clear waypoint" hidden><img alt=""><b>✕</b></button>
+  <button id="follow" class="pill" aria-label="Centre on my wobbly"><img alt=""></button>
+</div>
+<div id="card">
+  <img alt="">
+  <div class="txt"><div class="t"></div><div class="d"></div><div class="m"></div></div>
+  <button id="go">Waypoint</button>
+</div>
+<div id="todo">
+  <div id="todoHead" class="tab">To Do List:<button id="todoClose" aria-label="Close">✕</button></div>
+  <div id="todoList" class="paper"></div>
+  <div id="todoDetail" class="paper"></div>
+</div>
+<div id="toast" class="pill"></div>
+
+<script>
+// The bridge serves this page, so same origin is enough whatever port it is set to. Opened from
+// disk, or with ?bridge=http://host:port (a dev server), it talks to that address instead.
+const BASE = new URLSearchParams(location.search).get('bridge') || (location.protocol === 'file:' ? 'http://127.0.0.1:47910' : '');
+// On a split screen the bridge follows player 1 unless this page asks for another local player.
+let P = localStorage.getItem('wobblyPlayer');
+const api = (path, opt) => fetch(BASE + path + (P == null ? '' : (path.includes('?') ? '&' : '?') + 'p=' + P), opt);
+const MAP_PX = 4096;
+const $ = id => document.getElementById(id);
+const view = $('view'), mapImg = $('map'), world = $('world'), detail = $('detail'), pins = $('pins'), me = $('me');
+
+let meta = null;            // how the map image relates to world coordinates
+let icons = [];             // [{x,z,category,sprite,title,description,el}]
+let player = null;          // {x,z,heading}
+let cam = { s: 0.2, tx: 0, ty: 0 };
+let follow = true;
+let selected = null;
+const hidden = new Set();   // category names switched off
+const CHIPS = [
+  { cat: 'Jobs',    sprite: 'Minimap Icons_Taxi' },
+  { cat: 'Shop',    sprite: 'Minimap Icons_Clothes' },
+  { cat: 'Mission', sprite: 'Minimap Icons_Mission' },
+];
+const ui = name => BASE + '/uisprite.png?v=2&name=' + encodeURIComponent(name);   // any sprite the game has loaded
+const spriteUrl = ui;   // map icons come through the same door: it also knows sprites no icon is using right now
+
+// world (x,z) -> pixel in the map image
+function toMap(x, z) {
+  const halfH = meta.orthoSize, halfW = meta.orthoSize * meta.w / meta.h;
+  const dx = x - meta.centerX, dz = z - meta.centerZ;
+  const u = dx * meta.right[0] + dz * meta.right[1];
+  const v = dx * meta.up[0] + dz * meta.up[1];
+  return [meta.w / 2 + u / halfW * meta.w / 2, meta.h / 2 - v / halfH * meta.h / 2];
+}
+
+function draw() {
+  if (!meta) return;
+  world.style.transform = `translate(${cam.tx}px,${cam.ty}px) scale(${cam.s})`;
+  const camKey = cam.s + '|' + cam.tx + '|' + cam.ty;
+  if (camKey !== lastCamKey) { lastCamKey = camKey; wantDetail(); }   // draw() also runs on every poll
+  const W = view.clientWidth, H = view.clientHeight;
+  for (const ic of icons) {
+    // same rule as the game: inside a map area only that area's icons, outside only the open-world ones
+    const wrongArea = areas.length ? !areas.includes(ic.area || 0) : !!ic.area;
+    const off = !ic.visible || wrongArea || [...hidden].some(c => ic.category.includes(c));
+    const sx = ic.mx * cam.s + cam.tx, sy = ic.my * cam.s + cam.ty;
+    const out = ic.scale <= 1 && (sx < -30 || sy < -30 || sx > W + 30 || sy > H + 30);
+    ic.el.style.display = off || out ? 'none' : '';
+    if (!off && !out) {
+      // The game draws an icon 30 world units wide per unit of scale; small ones keep a readable size here.
+      const k = ic.scale > 1 ? ic.scale * 30 * unitPx() * cam.s / 34 : 1;
+      ic.el.style.transform = `translate(${sx}px,${sy}px) scale(${k})`;
+    }
+  }
+  drawRoutes();
+  for (const el of otherEls.values()) el.style.transform = `translate(${el.dataset.mx * cam.s + cam.tx}px,${el.dataset.my * cam.s + cam.ty}px)`;
+  if (player) {
+    const [mx, my] = toMap(player.x, player.z);
+    me.hidden = false;
+    me.style.transform = `translate(${mx * cam.s + cam.tx}px,${my * cam.s + cam.ty}px)`;
+    $('cone').style.transform = `rotate(${player.heading}deg)`;
+  }
+}
+
+const unitPx = () => meta.h / (2 * meta.orthoSize);   // map-image pixels per world unit
+
+function clampCam() {
+  const W = view.clientWidth, H = view.clientHeight;
+  const minS = Math.max(W, H) / MAP_PX;
+  cam.s = Math.min(6, Math.max(minS, cam.s));
+  cam.tx = Math.min(0, Math.max(W - MAP_PX * cam.s, cam.tx));
+  cam.ty = Math.min(0, Math.max(H - MAP_PX * cam.s, cam.ty));
+}
+
+// The whole-island image goes soft when zoomed in, so once the view settles the game is asked
+// for a sharp render of just the part on screen, laid over the base image.
+let detailTimer = 0, detailSeq = 0, detailKey = '', lastCamKey = '';
+function wantDetail() {
+  clearTimeout(detailTimer);
+  detailTimer = setTimeout(loadDetail, 300);
+}
+async function loadDetail() {
+  if (!meta || pointers.size || reloading) return;
+  const dpr = Math.min(devicePixelRatio || 1, 3), W = view.clientWidth, H = view.clientHeight;
+  if (cam.s * dpr <= 1.05) { detail.style.opacity = 0; detailKey = ''; return; }
+  const pad = 1.6;                                    // render past the edges so small pans stay sharp
+  const cxMap = (W / 2 - cam.tx) / cam.s, cyMap = (H / 2 - cam.ty) / cam.s;
+  const wMap = W / cam.s * pad, hMap = H / cam.s * pad;
+  const key = [cam.s.toFixed(3), Math.round(cxMap / (wMap * 0.15)), Math.round(cyMap / (hMap * 0.15))].join();
+  if (key === detailKey) return;
+  detailKey = key;
+  const x = meta.centerX + (cxMap - meta.w / 2) / unitPx(), z = meta.centerZ - (cyMap - meta.h / 2) / unitPx();
+  const k = Math.min(1, 2048 / (Math.max(W, H) * dpr * pad));
+  const w = Math.round(W * dpr * pad * k), h = Math.round(H * dpr * pad * k);
+  const seq = ++detailSeq;
+  try {
+    const blob = await (await api(`/map.png?w=${w}&h=${h}&x=${x}&z=${z}&size=${hMap / unitPx() / 2}`)).blob();
+    if (seq !== detailSeq) return;
+    const url = URL.createObjectURL(blob), old = detail.src;
+    detail.src = url; await detail.decode();
+    detail.style.left = (cxMap - wMap / 2) + 'px'; detail.style.top = (cyMap - hMap / 2) + 'px';
+    detail.style.width = wMap + 'px'; detail.style.height = hMap + 'px';
+    detail.style.opacity = 1;
+    if (old) URL.revokeObjectURL(old);
+  } catch {}
+}
+
+function centerOn(x, z) {
+  const [mx, my] = toMap(x, z);
+  cam.tx = view.clientWidth / 2 - mx * cam.s;
+  cam.ty = view.clientHeight / 2 - my * cam.s;
+  clampCam();
+}
+
+function zoomAt(px, py, factor) {
+  const before = cam.s;
+  cam.s *= factor;
+  clampCam();
+  const f = cam.s / before;
+  cam.tx = px - (px - cam.tx) * f;
+  cam.ty = py - (py - cam.ty) * f;
+  clampCam();
+  draw();
+}
+
+function setFollow(on) {
+  follow = on;
+  $('follow').classList.toggle('off', !on);
+  if (on && player) { centerOn(player.x, player.z); draw(); }
+}
+
+// ---- touch and mouse -------------------------------------------------------------------
+const pointers = new Map();
+let moved = 0, pinch = 0, holdTimer = 0, held = false;
+
+// Press and hold anywhere on the map to drop a waypoint there, like the in-game map's Place Waypoint.
+async function freeWaypoint(px, py) {
+  if (!meta) return;
+  const x = meta.centerX + ((px - cam.tx) / cam.s - meta.w / 2) / unitPx();
+  const z = meta.centerZ - ((py - cam.ty) / cam.s - meta.h / 2) / unitPx();
+  try {
+    const r = await api(`/waypoint?x=${x}&z=${z}`, { method: 'POST' });
+    toast(r.ok ? 'Waypoint set' : 'The game refused the waypoint');
+    if (r.ok) loadIcons();
+  } catch { toast('No connection to the game'); }
+}
+view.addEventListener('pointerdown', e => {
+  view.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  moved = 0;
+  clearTimeout(holdTimer);
+  const hx = e.clientX, hy = e.clientY;
+  holdTimer = setTimeout(() => { if (pointers.size === 1 && moved < 8) { held = true; freeWaypoint(hx, hy); } }, 550);
+  if (pointers.size === 2) pinch = spread();
+});
+view.addEventListener('pointermove', e => {
+  const p = pointers.get(e.pointerId);
+  if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y;
+  p.x = e.clientX; p.y = e.clientY;
+  moved += Math.abs(dx) + Math.abs(dy);
+  if (pointers.size === 1) {
+    if (moved > 6 && follow) setFollow(false);
+    cam.tx += dx; cam.ty += dy; clampCam(); draw();
+  } else if (pointers.size === 2) {
+    const now = spread(), pts = [...pointers.values()];
+    if (pinch > 0) zoomAt((pts[0].x + pts[1].x) / 2, (pts[0].y + pts[1].y) / 2, now / pinch);
+    pinch = now;
+  }
+});
+const up = e => {
+  clearTimeout(holdTimer);
+  if (pointers.size === 1 && moved < 8 && !held) tap(e.clientX, e.clientY);
+  held = false;
+  pointers.delete(e.pointerId);
+};
+view.addEventListener('pointerup', up);
+// Press and hold is ours (free waypoint); keep the browser's image menu and text selection out of it.
+addEventListener('contextmenu', e => e.preventDefault());
+view.addEventListener('pointercancel', e => pointers.delete(e.pointerId));
+view.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.2 : 1 / 1.2); }, { passive: false });
+function spread() { const p = [...pointers.values()]; return Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y); }
+
+function tap(px, py) {
+  let best = null, bestD = 30;
+  for (const ic of icons) {
+    if (ic.el.style.display === 'none' || ic.scale > 1) continue;
+    const d = Math.hypot(ic.mx * cam.s + cam.tx - px, ic.my * cam.s + cam.ty - py);
+    if (d < bestD) { bestD = d; best = ic; }
+  }
+  select(best);
+}
+
+function select(ic) {
+  if (selected) selected.el.classList.remove('sel');
+  selected = ic;
+  $('card').classList.toggle('show', !!ic);
+  if (!ic) return;
+  ic.el.classList.add('sel');
+  $('card').querySelector('img').src = spriteUrl(ic.sprite);
+  $('card').querySelector('.t').textContent = plain(ic.title) || ic.sprite.replace('Minimap Icons_', '');
+  rich($('card').querySelector('.d'), ic.description);
+  updateDistance();
+}
+
+function updateDistance() {
+  if (!selected || !player) return;
+  const d = Math.hypot(selected.x - player.x, selected.z - player.z);
+  $('card').querySelector('.m').textContent = Math.round(d) + ' m away';
+}
+
+// The game's texts carry TextMesh Pro markup (<align>, <color>, <size>, <sprite>). This turns the
+// part of it the game actually uses into elements, and drops any tag it does not know.
+const plain = text => (text || '').replace(/<[^>]+>/g, '').trim();
+function rich(target, text) {
+  target.textContent = '';
+  let line = null, align = '', color = '', small = false;
+  const newLine = () => { line = document.createElement('div'); if (align) line.style.textAlign = align; target.appendChild(line); };
+  for (const tok of (text || '').trim().split(/(<[^>]+>|\n)/)) {
+    if (!tok) continue;
+    if (tok === '\n') { line = null; continue; }
+    const tag = /^<(\/?)([a-z]+)(?:[= ]"?([^>"]*)"?)?>$/i.exec(tok);
+    if (!tag) {
+      if (!line) newLine();
+      const span = document.createElement('span');
+      span.textContent = tok; if (color) span.style.color = color; if (small) span.style.fontSize = '.85em';
+      line.appendChild(span);
+      continue;
+    }
+    const [, close, name, value] = tag;
+    if (name === 'align') { align = close ? '' : value; if (line && !line.childNodes.length) line.style.textAlign = align; else if (!close) line = null; }
+    else if (name === 'color') color = close ? '' : (/^#[0-9a-f]{8}$/i.test(value) ? value.slice(0, 7) : value);
+    else if (name === 'size') small = !close && parseFloat(value) <= 25;
+    else if (name === 'sprite' && !close) {
+      if (!line) newLine();
+      const img = document.createElement('img');
+      img.className = 'glyph'; img.alt = ''; img.onerror = () => img.remove();
+      img.src = BASE + '/uisprite.png?name=' + encodeURIComponent((value || '').replace(/^name=/, ''));
+      line.appendChild(img);
+    }
+  }
+}
+
+function toast(text) {
+  const t = $('toast');
+  t.textContent = text; t.style.display = 'block';
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.style.display = 'none', 2200);
+}
+
+$('follow').onclick = () => setFollow(!follow);
+$('go').onclick = async () => {
+  if (!selected) return;
+  try {
+    const r = await api(`/waypoint?x=${selected.x}&y=${selected.y}&z=${selected.z}`, { method: 'POST' });
+    toast(r.ok ? 'Waypoint set' : 'The game refused the waypoint');
+    if (r.ok) loadIcons();
+  } catch { toast('No connection to the game'); }
+};
+
+$('clearWp').onclick = async () => {
+  try { await api('/waypoint?clear=1', { method: 'POST' }); loadIcons(); } catch { toast('No connection to the game'); }
+};
+
+// ---- To Do list -------------------------------------------------------------------------
+const SECTIONS = [
+  ['BigTask', 'Big Tasks', 'To Do List_Main Missions_Star 1', 'To Do List_Main Missions_Star 2'],
+  ['SmallTask', 'Small Tasks', 'To Do List_Erands_Wobbly Sketch', 'To Do List_Erands_Speach Bubble Sketch'],
+  ['OtherStuff', 'Other Tasks', 'To Do List_Other Stuff_Granny Sketch', 'To Do List_Other Stuff_Trophy Sketch'],
+];
+const img = (src, cls) => { const i = document.createElement('img'); i.alt = ''; i.draggable = false; i.src = src; if (cls) i.className = cls; return i; };
+let openGuid = null, todoTimer = 0;
+function paperSprites() {
+  cssSprite('To Do List Tab', u => {
+    $('todoBtn').style.borderImage = `url("${u}") 0 30 0 215 fill / 0 9px 0 66px stretch`;
+    $('todoHead').style.borderImage = `url("${u}") 0 30 0 215 fill / 0 13px 0 90px stretch`;
+  });
+  // The paper sprites are nine-sliced with the same borders the game gives them (top right bottom left).
+  cssSprite('To Do List_Paper', u => $('todoList').style.borderImage = `url("${u}") 36 27 51 50 fill / 16px 12px 24px 22px stretch round`);
+  cssSprite('To Do List_Paper Sideways', u => $('todoDetail').style.borderImage = `url("${u}") 40 23 63 31 fill / 10px 8px 0 0 round stretch`);
+}
+$('todoBtn').onclick = () => {
+  const on = !$('todo').classList.contains('show');
+  $('todo').classList.toggle('show', on);
+  clearInterval(todoTimer);
+  if (on) { loadMissions(); todoTimer = setInterval(loadMissions, 3000); }
+};
+$('todoClose').onclick = () => $('todoBtn').onclick();
+
+let missionsKey = '';
+async function loadMissions() {
+  let text;
+  let data;
+  try { const r = await api('/missions.json'); if (!r.ok) return; text = await r.text(); data = JSON.parse(text); } catch { return; }
+  if (!data || !Array.isArray(data.active)) return;
+  if (text + openGuid === missionsKey) return;            // nothing changed: leave the sheet (and its scroll) alone
+  missionsKey = text + openGuid;
+  const names = data.sections || {};
+  const list = $('todoList'), scroll = list.scrollTop;
+  list.textContent = '';
+  const section = (label, left, right) => {
+    const d = document.createElement('div'); d.className = 'sec';
+    const t = document.createElement('span'); t.textContent = plain(label);
+    d.append(img(ui(left)), t, img(ui(right))); list.appendChild(d);
+  };
+  let open = null;
+  const row = (m, done) => {
+    const r = document.createElement('div');
+    r.className = 'mis' + (done ? ' done' : '') + (m.guid === openGuid ? ' open' : '');
+    if (!done) {
+      const star = img(ui('To Do List_Track Mission Star'), 'star' + (m.todoActive ? '' : ' off'));
+      star.onclick = async e => {
+        e.stopPropagation();
+        try {
+          const r = await api(`/mission/todo?guid=${encodeURIComponent(m.guid)}&active=${m.todoActive ? 0 : 1}`, { method: 'POST' });
+          if (!r.ok) throw 0;
+        } catch { toast('No connection to the game'); return; }
+        loadMissions(); loadIcons();
+      };
+      r.appendChild(star);
+    }
+    const name = document.createElement('span'); name.className = 'name'; name.textContent = plain(m.title) || m.type;
+    if (m.guid === openGuid) { name.style.backgroundImage = `url("${ui('To Do List_Red circle')}")`; open = m; }
+    r.appendChild(name);
+    r.onclick = () => { openGuid = openGuid === m.guid ? null : m.guid; loadMissions(); };
+    list.appendChild(r);
+  };
+  for (const [cat, label, left, right] of SECTIONS) {
+    const ms = data.active.filter(m => m.category === cat);
+    if (!ms.length) continue;
+    section(names[cat] || label, left, right);
+    ms.forEach(m => row(m, false));
+  }
+  const rest = data.active.filter(m => !SECTIONS.some(([c]) => c === m.category));
+  rest.forEach(m => row(m, false));
+  section(names.Completed || 'Completed Tasks', 'To DO List_Completed Tasks_ Tick', 'To DO List_Completed Tasks_ Tick');
+  data.completed.forEach(m => row(m, true));
+  list.scrollTop = scroll;
+
+  // the opened mission, on its own sheet like the game's
+  const det = $('todoDetail');
+  $('todo').classList.toggle('split', !!open);
+  det.textContent = '';
+  if (!open) return;
+  const h = document.createElement('h2'), t = document.createElement('span');
+  t.textContent = plain(open.title) || open.type;
+  h.append(img(ui('To Do List_Main Missions_Star 1')), t, img(ui('To Do List_Main Missions_Star 2')));
+  const desc = document.createElement('div'); rich(desc, open.description);
+  det.append(h, desc, img(ui('To Do List_Wiggly Line'), 'wig'));
+  for (const task of open.tasks || []) {
+    const line = document.createElement('div');
+    line.className = 'task' + (task.heading ? ' h' : '') + (task.done ? ' ok' : '');
+    if (!task.heading) line.appendChild(img(ui(task.done ? 'To Do List_Tick' : 'To Do List_Dot'), 'tick' + (task.done ? '' : ' dot')));
+    const txt = document.createElement('span'); txt.style.flex = '1'; rich(txt, task.text);
+    line.appendChild(txt); det.appendChild(line);
+  }
+  det.appendChild(img(ui('To Do List_Wiggly Line'), 'wig'));
+  if (open.map) {
+    const b = document.createElement('button');
+    b.id = 'viewMap'; b.textContent = plain(names.ViewOnMap) || 'View on map';
+    // the game's own button sprite, nine-sliced with its borders (top right bottom left)
+    b.style.borderImage = `url("${ui(names.ViewOnMapSprite || 'Curved Soft Outline button Unselected')}") 109 147 96 128 fill / 14px 20px 15px 18px stretch`;
+    b.onclick = () => {
+      $('todoBtn').onclick();
+      setFollow(false);
+      const target = open.map;
+      // an area mission is a big circle: fit it on screen; a point mission: a comfortable close-up
+      cam.s = target.scale > 1 ? Math.min(view.clientWidth, view.clientHeight) * 0.7 / (target.scale * 30 * unitPx()) : Math.max(cam.s, 1.6);
+      clampCam(); centerOn(target.x, target.z); draw();
+      // like the game, this only moves the view; the mission's own icon is highlighted when it is on the map
+      select(icons.find(ic => ic.visible && ic.scale <= 1 && Math.abs(ic.x - target.x) < 0.5 && Math.abs(ic.z - target.z) < 0.5) || null);
+    };
+    det.appendChild(b);
+  }
+}
+
+// ---- data from the game ----------------------------------------------------------------
+function buildChips() {
+  const box = $('chips');
+  for (const c of CHIPS) {
+    const b = document.createElement('button');
+    b.className = 'chip pill'; b.setAttribute('aria-label', c.cat);
+    b.innerHTML = '<img alt="">'; b.firstChild.src = spriteUrl(c.sprite);
+    b.onclick = () => {
+      hidden.has(c.cat) ? hidden.delete(c.cat) : hidden.add(c.cat);
+      b.classList.toggle('off', hidden.has(c.cat));
+      if (selected && selected.category.includes(c.cat)) select(null);
+      draw();
+    };
+    box.appendChild(b);
+  }
+}
+
+// Throws when the game cannot give a map yet; the caller tries again on a later poll.
+async function loadMap(resetView) {
+  const r = await api(`/map.png?w=${MAP_PX}&h=${MAP_PX}&zoom=2`);
+  if (!r.ok) throw new Error('no map');
+  const blob = await r.blob();
+  const m = await (await api('/map.json')).json();
+  if (!m || !m.orthoSize) throw new Error('no map');
+  const old = mapImg.src;
+  mapImg.src = URL.createObjectURL(blob);
+  await mapImg.decode();
+  if (old.startsWith('blob:')) URL.revokeObjectURL(old);
+  meta = m;
+  if (resetView) cam.s = +new URLSearchParams(location.search).get('zoom') || 0.8;   // ?zoom= is a testing aid
+  if (player) centerOn(player.x, player.z); else centerOn(meta.centerX, meta.centerZ);
+}
+
+async function loadIcons() {
+  if (!meta) return;
+  let list;
+  try { const r = await api('/icons.json'); if (!r.ok) return; list = await r.json(); } catch { return; }
+  if (!Array.isArray(list)) return;                       // keep what is on screen when the game cannot answer
+  const keep = selected && { x: selected.x, z: selected.z, sprite: selected.sprite };
+  pins.textContent = '';
+  icons = [];
+  for (const i of list) {
+    if (!i.sprite) continue;
+    if (i.sprite === 'Minimap Icons_Player' && i.self !== false) { me.querySelector('img').src = spriteUrl(i.sprite); $('follow').firstChild.src = spriteUrl(i.sprite); continue; }
+    if (i.player && i.self === false && i.category === 'Player' && /PlayerController/.test(i.object)) { otherSprite[i.player] = i.sprite; continue; }  // drawn live from /state
+    const el = document.createElement('img');
+    el.className = 'pin'; el.alt = ''; el.draggable = false; el.src = spriteUrl(i.sprite);
+    const [mx, my] = toMap(i.x, i.z);
+    // the game draws an icon only when it is switched on and this player is allowed to see it
+    const ic = { ...i, visible: i.visible !== false && i.global !== false, mx, my, el };
+    pins.appendChild(el); icons.push(ic);
+    if (keep && keep.sprite === i.sprite && keep.x === i.x && keep.z === i.z) { selected = ic; el.classList.add('sel'); }
+  }
+  draw();
+}
+
+// The game's route to the waypoint, redrawn from the points in /state so it follows the player.
+let routes = [];
+function drawRoutes() {
+  const svg = $('route');
+  let html = '';
+  for (const r of routes) {
+    let pts = '';
+    for (let i = 0; i + 1 < r.length; i += 2) {
+      const [mx, my] = toMap(r[i], r[i + 1]);
+      pts += (mx * cam.s + cam.tx).toFixed(1) + ',' + (my * cam.s + cam.ty).toFixed(1) + ' ';
+    }
+    html += `<polyline points="${pts}" stroke="#5b3411" stroke-width="7"/><polyline points="${pts}" stroke="#ffe81a" stroke-width="4"/>`;
+  }
+  if (svg.dataset.k !== html) { svg.dataset.k = html; svg.innerHTML = html; }
+}
+
+// Other players in the session, moved four times a second from /state.
+const otherSprite = {}, otherEls = new Map();
+function drawOthers(list) {
+  const seen = new Set();
+  for (const o of list || []) {
+    if (o.x === undefined) continue;
+    seen.add(o.name);
+    let el = otherEls.get(o.name);
+    if (!el) {
+      el = document.createElement('div'); el.className = 'other';
+      el.innerHTML = '<img alt="" draggable="false"><span></span>';
+      el.lastChild.textContent = o.name; pins.appendChild(el); otherEls.set(o.name, el);
+    }
+    const src = spriteUrl(otherSprite[o.name] || 'Minimap Icons_Player');
+    if (el.firstChild.dataset.src !== src) { el.firstChild.dataset.src = src; el.firstChild.src = src; }
+    if (!el.isConnected) pins.appendChild(el);
+    const [mx, my] = toMap(o.x, o.z);
+    el.style.transform = `translate(${mx * cam.s + cam.tx}px,${my * cam.s + cam.ty}px)`;
+    el.dataset.mx = mx; el.dataset.my = my;
+  }
+  for (const [name, el] of otherEls) if (!seen.has(name)) { el.remove(); otherEls.delete(name); }
+}
+
+// ---- player list ---------------------------------------------------------------------
+let playersKey = '';
+$('playersBtn').onclick = () => $('players').classList.toggle('show');
+function drawPlayers(s) {
+  const all = [{ ...s.player, me: true, local: true }, ...(s.others || [])];
+  $('playersBtn').hidden = false;
+  $('playersBtn').lastChild.textContent = all.length;
+  const key = all.map(o => o.name + (o.me ? '*' : '') + (o.local ? 'L' : '')).join('|');
+  if (key === playersKey) return;
+  playersKey = key;
+  const box = $('players'); box.textContent = '';
+  for (const o of all) {
+    const row = document.createElement('div'); row.className = 'prow' + (o.me ? ' me' : '');
+    const face = img(spriteUrl(otherSprite[o.name] || 'Minimap Icons_Player'));
+    if (!o.me) face.style.filter = 'hue-rotate(150deg)';
+    const name = document.createElement('span'); name.textContent = o.name;
+    const tag = document.createElement('small'); tag.textContent = o.me ? 'following' : (o.local ? 'switch to' : '');
+    row.append(face, name, tag);
+    row.onclick = () => {
+      $('players').classList.remove('show');
+      if (o.me) return setFollow(true);
+      if (o.local) {                       // another split-screen player: make the companion theirs
+        P = String(o.id); localStorage.setItem('wobblyPlayer', P);
+        placeKey = ''; missionsKey = ''; playersKey = ''; select(null); setFollow(true);
+        return;
+      }
+      const now = (lastState.others || []).find(x => x.name === o.name);
+      if (now && now.x !== undefined) { setFollow(false); centerOn(now.x, now.z); draw(); }
+    };
+    box.appendChild(row);
+  }
+}
+let lastState = {};
+
+let areas = [], placeKey = '', reloading = false;
+let ready = false, lastTick = -1, lastMove = 0;
+async function poll() {
+  try {
+    const s = await (await api('/state')).json();
+    const inWorld = !!(s.player && s.player.x !== undefined);
+    $('dot').classList.toggle('on', true);
+    if (s.tick !== lastTick) { lastTick = s.tick; lastMove = Date.now(); }
+    $('stxt').textContent = inWorld ? (Date.now() - lastMove > 1500 ? 'paused' : 'live') : 'in menus';
+    if (inWorld) {
+      player = s.player; routes = s.player.routes || [];
+      $('clearWp').hidden = !s.player.waypoint;
+      $('clock').hidden = !s.time;
+      if (s.time) {
+        $('clock').querySelector('span').textContent = s.time;
+        const icon = $('clock').querySelector('img'), src = s.weatherSprite ? ui(s.weatherSprite) : '';
+        if (icon.dataset.src !== src) { icon.dataset.src = src; icon.src = src; icon.hidden = !src; }
+      }
+      $('money').hidden = false; $('money').firstChild.textContent = s.player.money;
+      areas = s.player.areas || [];
+      // a new scene (space, an arcade) or map area (sewers, interiors) has its own map: fetch it again
+      const place = s.scene + '|' + areas.join();
+      if (place !== placeKey && !reloading) {
+        reloading = true;
+        const newScene = !ready || s.scene !== placeKey.split('|')[0];
+        if (ready) { detailKey = ''; detail.style.opacity = 0; select(null); }
+        (async () => {
+          try {
+            fixedSprites(); loadFont();
+            await loadMap(newScene); await loadIcons();
+            placeKey = place;                              // only now: a failed load is tried again on the next poll
+            if (!ready) { ready = true; $('wait').style.display = 'none'; document.body.classList.remove('waiting'); setInterval(loadIcons, 5000); }
+            reloading = false;
+          } catch { setTimeout(() => reloading = false, 2000); }   // not ready yet: try again shortly
+        })();
+      }
+      if (!ready) return;
+      if (follow && pointers.size === 0) centerOn(player.x, player.z);
+      lastState = s;
+      updateDistance(); draw(); drawOthers(s.others); drawPlayers(s);
+    }
+  } catch {
+    $('dot').classList.remove('on'); $('stxt').textContent = 'offline';
+  }
+}
+
+// Sprites used as CSS images give no error event, so each is loaded first (with retries) and applied after.
+function cssSprite(name, apply, n = 0) {
+  const i = new Image();
+  i.onload = () => apply(i.src);
+  i.onerror = () => { if (n < 8) setTimeout(() => cssSprite(name, apply, n + 1), 1500 * (n + 1)); };
+  i.src = ui(name) + (n ? '&r=' + n : '');
+}
+let spritesSet = false;
+function fixedSprites() {
+  if (spritesSet) return;
+  spritesSet = true;
+  cssSprite('Minimap_TimeandWeather', u => $('clockIn').style.backgroundImage = `url("${u}")`);
+  cssSprite('UI_MONEY', u => $('money').style.backgroundImage = `url("${u}")`);
+  $('clearWp').firstChild.src = spriteUrl('Minimap Icons_Waypoint');
+  $('playersBtn').firstChild.src = spriteUrl('Minimap Icons_Player');
+  paperSprites(); buildChips();
+}
+let fontState = 0;                                        // 0 not loaded, 1 loading, 2 loaded
+function loadFont() {
+  if (fontState) return;
+  fontState = 1;
+  new FontFace('Lavi', `url("${BASE}/font.ttf")`).load()
+    .then(f => { document.fonts.add(f); document.documentElement.classList.add('gamefont'); fontState = 2; })
+    .catch(() => { fontState = 0; });
+}
+// A sprite the game had not loaded yet is asked for again a few times.
+addEventListener('error', e => {
+  const el = e.target;
+  if (!(el instanceof HTMLImageElement) || !el.src.includes('sprite.png')) return;
+  const n = +(el.dataset.retry || 0); if (n >= 5) return;
+  el.dataset.retry = n + 1;
+  setTimeout(() => { const u = new URL(el.src); u.searchParams.set('r', n + 1); el.src = u; }, 1500 * (n + 1));
+}, true);
+loadFont();
+if (location.hash === '#players') $('players').classList.add('show');   // testing aid
+if (location.hash.startsWith('#todo')) { openGuid = location.hash.split('=')[1] || null; $('todoBtn').onclick(); }
+addEventListener('resize', () => { clampCam(); draw(); });
+setInterval(poll, 250); poll();
+if ('serviceWorker' in navigator && !BASE) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>

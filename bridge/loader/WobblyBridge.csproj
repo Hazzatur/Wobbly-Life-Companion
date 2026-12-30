@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>WobblyBridge</AssemblyName>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <DebugType>none</DebugType>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <!-- GameManaged and BepInExCore are passed in by tools/common.sh -->
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="BepInEx"><HintPath>$(BepInExCore)/BepInEx.dll</HintPath><Private>false</Private></Reference>
+    <!-- every game assembly, never copied to the output -->
+    <Reference Include="$(GameManaged)/*.dll" Exclude="$(GameManaged)/System*.dll;$(GameManaged)/mscorlib.dll;$(GameManaged)/netstandard.dll;$(GameManaged)/Mono.*.dll;$(GameManaged)/Microsoft.*.dll"><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>

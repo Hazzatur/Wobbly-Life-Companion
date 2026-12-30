@@ -1,0 +1,8 @@
+out/
+dist/
+bin/
+obj/
+local.env
+*.user
+.vs/
+.idea/
