@@ -85,6 +85,7 @@ public class WobblyBridgeRunner : MonoBehaviour
     void OnDestroy()
     {
         log.LogInfo("WobblyBridge core stopped");
+        try { ApplyHudHiding(true); } catch { }
         running = false;
         try { listener?.Stop(); } catch { }
     }
@@ -95,11 +96,14 @@ public class WobblyBridgeRunner : MonoBehaviour
         Drain(updateJobs);
         if (Time.unscaledTime < nextSample) return;
         nextSample = Time.unscaledTime + 0.25f;
+        try { ApplyHudHiding(false); } catch { }
         var head = new StringBuilder(256);
         head.Append("{\"tick\":").Append(tick);
         head.Append(",\"scene\":").Append(Q(SceneManager.GetActiveScene().name));
         head.Append(",\"fps\":").Append(F(1f / Mathf.Max(Time.unscaledDeltaTime, 0.0001f)));
         head.Append(",\"screen\":[").Append(Screen.width).Append(',').Append(Screen.height).Append(']');
+        // Lets an open page notice that a newer page has been installed, and load it.
+        try { head.Append(",\"page\":\"").Append(File.GetLastWriteTimeUtc(Path.Combine(WebRoot, "index.html")).Ticks).Append('"'); } catch { }
         try { AppendClock(head); } catch { }
         try { BuildStates(head.ToString()); }
         catch (Exception e)
@@ -237,6 +241,9 @@ public class WobblyBridgeRunner : MonoBehaviour
         }
         catch { inAreas.Clear(); }
         sb.Append(",\"areas\":[").Append(inAreas).Append(']');
+        // Places like Dreamland switch the minimap off (the game shows its "?" picture instead).
+        var hidden = MinimapDisabledField?.GetValue(pc) as ICollection;
+        sb.Append(",\"mapHidden\":").Append(hidden != null && hidden.Count > 0 ? "true" : "false");
         var wp = pc.GetPlayerControllerWaypoint();
         sb.Append(",\"waypoint\":").Append(wp && wp.IsWaypointCreated() ? "true" : "false");
         sb.Append('}');
@@ -503,6 +510,58 @@ public class WobblyBridgeRunner : MonoBehaviour
         }
     }
 
+    // ---- hiding the game's own minimap and clock while a companion shows them ----------------
+    // A page that wants this posts /hud?hide=1 about once a second; when the posts stop, the game's
+    // HUD is back within a few seconds. The HUD is only made transparent, so the game keeps updating it.
+
+    readonly ConcurrentDictionary<int, long> hideHudUntil = new ConcurrentDictionary<int, long>();
+    // What this bridge made transparent, so exactly that is restored, even if the game has since
+    // switched the object off.
+    readonly Dictionary<CanvasGroup, UIGameplayMinimap> hiddenHud = new Dictionary<CanvasGroup, UIGameplayMinimap>();
+    static readonly FieldInfo HudPlayerField =
+        typeof(UIPlayerBasedElement).GetField("playerController", BindingFlags.NonPublic | BindingFlags.Instance);
+
+    bool WantsHudHidden(UIGameplayMinimap minimap, long now)
+    {
+        var pc = HudPlayerField?.GetValue(minimap) as PlayerController;
+        return pc && hideHudUntil.TryGetValue(pc.GetLocalPlayerid(), out var until) && until > now;
+    }
+
+    void ApplyHudHiding(bool restoreAll)
+    {
+        if (hideHudUntil.IsEmpty && hiddenHud.Count == 0) return;
+        long now = DateTime.UtcNow.Ticks;
+        foreach (var pair in new List<KeyValuePair<CanvasGroup, UIGameplayMinimap>>(hiddenHud))
+        {
+            if (pair.Key && pair.Value && !restoreAll && WantsHudHidden(pair.Value, now)) continue;
+            if (pair.Key) pair.Key.alpha = 1f;
+            hiddenHud.Remove(pair.Key);
+        }
+        foreach (var key in hideHudUntil.Keys)
+            if (hideHudUntil.TryGetValue(key, out var t) && t <= now) hideHudUntil.TryRemove(key, out _);
+        if (restoreAll || hideHudUntil.IsEmpty) return;
+        foreach (var minimap in UnityEngine.Object.FindObjectsOfType<UIGameplayMinimap>())
+        {
+            if (!WantsHudHidden(minimap, now)) continue;
+            var group = minimap.GetComponent<CanvasGroup>();
+            if (!group) group = minimap.gameObject.AddComponent<CanvasGroup>();
+            if (hiddenHud.ContainsKey(group)) continue;
+            group.alpha = 0f;
+            hiddenHud[group] = minimap;
+        }
+    }
+
+    byte[] SetHudHidden(Dictionary<string, string> q)
+    {
+        // the same player /state answers for: the one asked for if it exists, else the first local one
+        int id = Int(q, "p", firstLocalId);
+        if (!stateJson.ContainsKey(id)) id = firstLocalId;
+        q.TryGetValue("hide", out var hide);
+        if (hide == "1") hideHudUntil[id] = DateTime.UtcNow.Ticks + 3 * TimeSpan.TicksPerSecond;
+        else hideHudUntil.TryRemove(id, out _);
+        return Ok;
+    }
+
     // ---- the game's font -----------------------------------------------------------------
     // The UI font ("Lavi") ships inside the game's resources.assets as an ordinary TrueType file.
     // It is found there by its name table and served from memory; nothing is copied to disk.
@@ -582,6 +641,9 @@ public class WobblyBridgeRunner : MonoBehaviour
         body = File.ReadAllBytes(full);
         return true;
     }
+
+    static readonly FieldInfo MinimapDisabledField =
+        typeof(PlayerController).GetField("minimapDisabledHandles", BindingFlags.NonPublic | BindingFlags.Instance);
 
     static readonly FieldInfo IconAreaField =
         typeof(MinimapIcon).GetField("areaHashCode", BindingFlags.NonPublic | BindingFlags.Instance);
@@ -833,8 +895,10 @@ public class WobblyBridgeRunner : MonoBehaviour
                     // (DNS rebinding); only requests addressed to this machine are answered.
                     if (!(lan.Value ? IsAddressHost(host) : IsLoopbackHost(host))) throw new Exception("this bridge only answers on 127.0.0.1");
                     // Another site's page must not drive the game: a browser names the calling site in Origin.
-                    if (!dev && origin.Length > 0 && origin != "http://" + host) throw new Exception("requests from other sites are refused");
-                    if (!dev && (path == "/screenshot.png" || path == "/uitree" || path == "/sprites.json"))
+                    // DevTools also lets a page served from this machine (a dev server) call the bridge.
+                    if (origin.Length > 0 && origin != "http://" + host && !(dev && origin.StartsWith("http://") && IsLoopbackHost(origin.Substring(7))))
+                        throw new Exception("requests from other sites are refused");
+                    if (!dev && (path == "/screenshot.png" || path == "/uitree" || path == "/sprites.json" || path == "/teleport"))
                         throw new Exception("DevTools is off in the bridge config");
                     switch (path)
                     {
@@ -843,6 +907,9 @@ public class WobblyBridgeRunner : MonoBehaviour
                         case "/waypoint":
                             if (!post) throw new Exception("POST only");
                             body = OnMainThread(updateJobs, () => SetWaypoint(q)); break;
+                        case "/hud":
+                            if (!post) throw new Exception("POST only");
+                            body = SetHudHidden(q); break;
                         case "/mission/todo":
                             if (!post) throw new Exception("POST only");
                             body = OnMainThread(updateJobs, () => SetMissionTodo(q)); break;
@@ -859,6 +926,17 @@ public class WobblyBridgeRunner : MonoBehaviour
                         case "/font.ttf": type = "font/ttf"; body = GameFont("Lavi"); break;
                         case "/uitree": body = OnMainThread(updateJobs, () => UiTree(q)); break;
                         case "/sprites.json": body = OnMainThread(updateJobs, SpritesJson); break;
+                        case "/teleport":
+                            if (!post) throw new Exception("POST only");
+                            body = OnMainThread(updateJobs, () =>
+                            {
+                                var pc = LocalPlayer(q);
+                                if (!pc) throw new Exception("no local player");
+                                float x = Float(q, "x", float.NaN), y = Float(q, "y", float.NaN), z = Float(q, "z", float.NaN);
+                                if (float.IsNaN(x) || float.IsNaN(y) || float.IsNaN(z)) throw new Exception("x, y and z must be numbers");
+                                pc.SetPosition(new Vector3(x, y, z));
+                                return Ok;
+                            }); break;
                         case "/uisprite.png": type = "image/png"; body = OnMainThread(updateJobs, () => UiSpritePng(q)); break;
                         case "/sprite.png": type = "image/png"; body = OnMainThread(updateJobs, () => SpritePng(q)); break;
                         case "/screenshot.png": type = "image/png"; body = OnMainThread(endOfFrameJobs, Screenshot); break;

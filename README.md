@@ -16,11 +16,11 @@ The game plays on the top screen; its map is live and touchable on the bottom on
 
 </div>
 
-![On Wobbly Island: the game on the Thor's top screen, the companion map on the bottom screen](docs/images/thor-both-screens.jpg)
+![On Wobbly Island: the game on the Thor's top screen with its own minimap hidden, and the companion on the bottom screen with a place selected and a route](docs/images/thor-both-screens.jpg)
 
-![In Space: the map follows you to the Space Port](docs/images/thor-space.jpg)
+![In Space: the companion shows the Space Port's map](docs/images/thor-space.jpg)
 
-<p align="center"><sub>Top screen: the game. Bottom screen: the companion. On Wobbly Island and in Space.</sub></p>
+<p align="center"><sub>Top screen: the game, with its own minimap hidden by the companion. Bottom screen: the companion, on Wobbly Island and in Space.</sub></p>
 
 Made for the Thor running the Steam version under GameNative. It also works anywhere else the
 Steam version runs, with the companion in a browser window or on a second monitor.
@@ -82,14 +82,17 @@ them. The page adds only layout and a few CSS shapes.
 | Action | How |
 |---|---|
 | Move and zoom the map | Drag; pinch or scroll |
-| Centre on your wobbly | Face button, bottom right |
+| Centre on your wobbly | Crosshair button, under the zoom buttons |
 | Info on a place | Tap its icon |
 | Waypoint | **Waypoint** on the info card, or press and hold on the map |
-| Clear the waypoint | Red arrow button, bottom right |
-| Missions | **To Do List:** at the top left; tap a mission to open it |
+| Clear the waypoint | Red arrow button, under the crosshair |
+| Missions | Note button at the top centre; tap a mission to open it |
 | Track or untrack a mission | Tap its star (same as "Toggle Mission Active" in the game) |
 | Show or hide jobs, shops, missions | Round buttons, bottom left |
-| Players | Pill at the top right |
+| Players | Pill at the bottom right |
+| Zoom with one thumb | **+** and **−** buttons, middle right |
+| Larger text | Gear button at the bottom right, then **A+** |
+| Hide the game's own minimap and clock | Gear button, then **Hide the game's minimap** |
 
 ## Settings
 

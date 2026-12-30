@@ -7,7 +7,7 @@ using System.Reflection;
 using BepInEx;
 using UnityEngine;
 
-[BepInPlugin("hazzatur.wobblybridge", "WobblyBridge", "0.1.0")]
+[BepInPlugin("hazzatur.wobblybridge", "WobblyBridge", "0.2.0")]
 public class WobblyBridgePlugin : BaseUnityPlugin
 {
     void Awake()

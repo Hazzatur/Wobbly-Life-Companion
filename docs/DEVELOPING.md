@@ -26,7 +26,8 @@ it the first local player is used.
 | Endpoint | Returns |
 |---|---|
 | `GET /` and other files | The page from `WobblyBridge-web` |
-| `GET /state` | Scene, clock, the followed player (position, heading, money, waypoint, route, map areas) and the other players |
+| `GET /state` | Scene, clock, the followed player (position, heading, money, waypoint, route, map areas, whether the game hides its map) and the other players. |
+| `POST /hud?hide=1` | Hides the game's own minimap and clock for that player for the next 3 seconds; the page repeats it while it is on screen. `hide=0` shows them at once |
 | `GET /map.png?w=&h=&zoom=` or `&x=&z=&size=` | The game's map rendered by a temporary copy of its map camera, without icons or route |
 | `GET /map.json` | Centre, size and axes of the last map render |
 | `GET /icons.json` | Every map icon: position, category, sprite, scale, visibility, title, description |
@@ -36,6 +37,7 @@ it the first local player is used.
 | `POST /waypoint?x=&z=` or `?clear=1` | Places or removes the player's waypoint |
 | `POST /mission/todo?guid=&active=` | The To Do list's "Toggle Mission Active" |
 | DevTools: `GET /screenshot.png`, `/sprites.json`, `/uitree?type=<game class>&up=&depth=` | A frame capture, the list of loaded sprites, and the layout of one of the game's UI pieces |
+| DevTools: `POST /teleport?x=&y=&z=` | Moves the followed player, for reaching places while testing |
 
 ## How the game is read
 
