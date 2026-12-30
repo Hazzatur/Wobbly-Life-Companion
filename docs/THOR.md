@@ -6,8 +6,9 @@ bottom screen. Both are on the same device, so the page reaches the game at `127
 ## Setup
 
 1. Install Wobbly Life from Steam in GameNative and run it once.
-2. Copy BepInEx 5 (x64) and the release zip's contents into the game's install folder, next to
-   `Wobbly Life.exe`.
+2. Unzip the release zip and copy everything in it into the game's install folder, next to
+   `Wobbly Life.exe`: `winhttp.dll`, `doorstop_config.ini`, `.doorstop_version` and the `BepInEx`
+   folder. `.doorstop_version` is a hidden file; it is fine if your file manager leaves it behind.
 3. In GameNative, open the game's config and go to the **Environment** tab. Press **+** at the
    bottom, add the variable `WINEDLLOVERRIDES` with the value `winhttp=n,b`, and save with the
    disk icon at the top right.

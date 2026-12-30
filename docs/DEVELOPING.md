@@ -52,8 +52,10 @@ runs it.
 ## Releasing
 
 1. Update `VERSION` and `CHANGELOG.md`.
-2. `tools/package.sh` writes `dist/WobblyLifeCompanion-<version>.zip`. It contains only this
-   project's files, laid out to unzip into the game folder.
-3. Test that zip on a clean BepInEx install.
+2. `tools/package.sh` writes `dist/WobblyLifeCompanion-<version>.zip`. It is a complete
+   install, laid out to unzip into the game folder: this project's files plus the official
+   BepInEx 5.4.23.6 x64 zip (downloaded once into `out/cache` and checked against a pinned
+   SHA-256) and `third_party/BepInEx-LICENSES.txt`.
+3. Test that zip on a clean copy of the game.
 4. Tag `v<version>` and attach the zip to a GitHub release, with the changelog section as notes:
    `gh release create v<version> dist/WobblyLifeCompanion-<version>.zip --notes-file <notes>`

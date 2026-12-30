@@ -1,5 +1,9 @@
 # Changelog
 
+The release zips of 0.1.0 and 0.2.0 were replaced on 2026-12-30 with complete installs that
+include BepInEx 5.4.23.6. The first zips held only the plugin and the page, and did nothing on a
+game folder without BepInEx. The plugin and page files in them did not change.
+
 ## 0.2.0 (2026-12-30)
 
 - **Options** behind a gear button (bottom right), remembered on the device:

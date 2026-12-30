@@ -55,25 +55,23 @@ them. The page adds only layout and a few CSS shapes.
 ## Requirements
 
 - Wobbly Life on **Steam** (the PC build). The plugin is built against game version 1.2.0.0.
-- **BepInEx 5** (x64, Mono). The Game Pass build and the native Android and console versions are
-  not supported.
+  The Game Pass build and the native Android and console versions are not supported.
 - A browser on the same device as the game.
 
 ## Install
 
-1. Install BepInEx 5 (x64) into the game folder, next to `Wobbly Life.exe`.
-   The [Thunderstore pack for Wobbly Life](https://thunderstore.io/c/wobbly-life/p/BepInEx/BepInExPack/)
-   or the [official release](https://github.com/BepInEx/BepInEx/releases) both work.
-2. Download the latest `WobblyLifeCompanion-x.y.z.zip` from
+1. Download the latest `WobblyLifeCompanion-x.y.z.zip` from
    [Releases](https://github.com/Hazzatur/Wobbly-Life-Companion/releases) and unzip it into the
-   game folder. It adds three items under `BepInEx/plugins/`.
-3. Under Wine, Proton or GameNative, the loader needs one setting:
+   game folder, next to `Wobbly Life.exe`. The zip is a complete install: it holds the plugin, the
+   page and BepInEx 5.4.23.6, the mod loader they run on (`winhttp.dll`, `doorstop_config.ini`
+   and the `BepInEx` folder).
+2. Under Wine, Proton or GameNative, the loader needs one setting:
    `WINEDLLOVERRIDES=winhttp=n,b`
    - **Steam on Linux:** launch options `WINEDLLOVERRIDES="winhttp=n,b" %command%`
    - **GameNative:** see [docs/THOR.md](docs/THOR.md)
-4. Start the game, choose **Steam Workshop version**, load your world, and open
+3. Start the game, choose **Steam Workshop version**, load your world, and open
    `http://127.0.0.1:47910/` in a browser.
-5. Optional: install the page as an app with Chrome's **Add to Home screen**, then set it as the
+4. Optional: install the page as an app with Chrome's **Add to Home screen**, then set it as the
    game's companion app in the Cocoon launcher. See
    [docs/THOR.md](docs/THOR.md#install-the-page-as-an-app).
 
@@ -133,7 +131,9 @@ More in [docs/DEVELOPING.md](docs/DEVELOPING.md).
   distributed here.
 - The game's interface font, Lavi by Ruben Holthuijsen, is read from your copy of the game at run
   time and is not distributed here.
-- [BepInEx](https://github.com/BepInEx/BepInEx) is a separate project under LGPL-2.1.
+- The release zip includes an unmodified copy of [BepInEx](https://github.com/BepInEx/BepInEx)
+  5.4.23.6 (LGPL-2.1) and the libraries it ships with. Their licences and source links are in
+  [third_party/BepInEx-LICENSES.txt](third_party/BepInEx-LICENSES.txt), also placed in the zip.
 - Thanks to the Thor companion projects that showed this approach works under GameNative:
   [FNVDS](https://github.com/EdJones01/FNVDS),
   [GrandTheftCompanion](https://github.com/BrianJr03/GrandTheftCompanion),
